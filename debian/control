@@ -1,0 +1,37 @@
+Source: ares
+Section: admin
+Priority: optional
+Maintainer: Guillermo Alvarez <memohalo12@hotmail.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Homepage: https://github.com/wowito68/ARES-Autonomous-Recovery-and-Expert-System-
+Rules-Requires-Root: no
+
+Package: ares
+Architecture: all
+Depends: ${misc:Depends},
+ python3 (>= 3.12),
+ python3-pydantic (>= 2.10),
+ python3-httpx,
+ systemd
+Recommends: python3-fastapi,
+ python3-uvicorn,
+ python3-sqlalchemy,
+ python3-aiosqlite,
+ python3-pydantic-settings,
+ network-manager,
+ pipewire
+Suggests: ollama
+Description: Agente local que repara y configura el sistema chateando
+ ARES pone un modelo local (Ollama + Qwen3) a decidir de verdad:
+ observas el problema en lenguaje natural («no tengo internet»,
+ «instálame VLC», «libera espacio») y el agente observa, decide con
+ herramientas tipadas, actúa según el nivel de riesgo y verifica el
+ resultado. Sin shell genérica: cada capacidad es una herramienta
+ validada, y lo destructivo siempre pide confirmación.
+ .
+ Incluye la CLI `ares`/`ares-agent`, el broker privilegiado
+ ares-broker (socket Unix, allowlist, grants de un solo uso) y
+ `ares setup`, que detecta el hardware, elige el modelo adecuado
+ (qwen3:8b o qwen3:4b), verifica Ollama y deja todo listo.
+ Pensado para Debian 13 y Ubuntu LTS instalados.

@@ -5,6 +5,21 @@ lenguaje natural («no tengo internet», «instálame VLC», «libera espacio»)
 y ARES **observa → decide → actúa → verifica** con herramientas tipadas.
 No hay shell genérica ni decisiones por palabras clave.
 
+## Formato principal: USB booteable
+
+Imagen Debian 13 con ARES + Ollama + `qwen3:4b` precargados, sin
+descargar nada al arrancar: [usb-booteable.md](usb-booteable.md).
+
+## Instalar en Debian/Ubuntu ya instalado (.deb + setup)
+
+```bash
+scripts/build-deb.sh --out dist
+sudo apt install ./dist/ares_0.1.0_all.deb
+ares setup        # detecta hardware, elige modelo, verifica Ollama
+ares doctor       # diagnóstico sin cambios
+ares chat "No tengo internet"
+```
+
 ## Probarlo en 1 minuto (sin modelo, sistema simulado)
 
 ```bash
@@ -79,6 +94,5 @@ no es root, las herramientas privilegiadas devuelven un error estructurado
 
 - Validar los 5 casos en VM Debian 13 y Ubuntu LTS con `qwen3:8b` real
   (y 1/4/5 con `qwen3:4b`), con fallos inducidos y comprobación externa.
-- Empaquetado `.deb` con `ares setup` (detección de hardware/modelo).
 - Persistencia de runs/auditoría en SQLite (hoy la API guarda runs en memoria).
 - Frontend completo (hoy UI mínima + CLI).

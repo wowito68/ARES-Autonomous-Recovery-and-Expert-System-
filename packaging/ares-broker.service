@@ -1,17 +1,16 @@
 [Unit]
 Description=ARES privileged broker (allowlisted operations only)
 After=network.target
+Documentation=file:///usr/share/doc/ares/agent-loop-mvp.md
 
 [Service]
 Type=simple
-# Adjust --allow-uid to the desktop user's UID and the ExecStart path to
-# where the ares-agent entry point is installed.
-ExecStart=/usr/local/bin/ares-agent broker --socket /run/ares/broker.sock --allow-uid 1000
+EnvironmentFile=-/etc/ares/broker.env
+ExecStart=/usr/lib/ares/ares-broker-start
 RuntimeDirectory=ares
 RuntimeDirectoryMode=0755
 Restart=on-failure
 # Hardening: the broker only needs to run allowlisted system binaries.
-NoNewPrivileges=false
 PrivateTmp=true
 ProtectHome=read-only
 ProtectSystem=full

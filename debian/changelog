@@ -1,0 +1,12 @@
+ares (0.1.0) unstable; urgency=medium
+
+  * Empaquetado .deb para Debian 13 / Ubuntu LTS: CLI ares/ares-agent,
+    broker privilegiado ares-broker y configuración por defecto.
+  * `ares setup` con detección de distro/hardware, elección de modelo
+    Qwen3 según RAM/GPU, instalación guiada de Ollama, descarga del
+    modelo y verificación de tool calling.
+  * `ares doctor` / `ares setup --check`: diagnóstico sin cambios.
+  * Agente con loop observar-decidir-actuar-verificar, 39 herramientas
+    tipadas y política de riesgo R0-R3, validado con qwen3 real.
+
+ -- Guillermo Alvarez <memohalo12@hotmail.com>  Wed, 23 Dec 2026 09:45:00 -0600

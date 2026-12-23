@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+fi
+if [ "$1" = "configure" ]; then
+    echo ""
+    echo "ARES instalado. Siguiente paso (guiado, en español):"
+    echo "  ares setup"
+    echo "Detecta tu hardware, elige el modelo y deja todo listo."
+    echo ""
+fi
+#DEBHELPER#
+exit 0
