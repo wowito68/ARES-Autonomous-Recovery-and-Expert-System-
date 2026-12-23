@@ -1,0 +1,8 @@
+#!/bin/sh
+# Arranque del broker: el UID permitido lo escribe `ares setup`
+# en /etc/ares/broker.env (ARES_BROKER_ALLOW_UID).
+if [ -n "$ARES_BROKER_ALLOW_UID" ]; then
+  exec /usr/bin/ares-agent broker --socket /run/ares/broker.sock \
+    --allow-uid "$ARES_BROKER_ALLOW_UID"
+fi
+exec /usr/bin/ares-agent broker --socket /run/ares/broker.sock

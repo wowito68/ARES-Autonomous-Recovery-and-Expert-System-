@@ -1,0 +1,39 @@
+#!/bin/sh
+# Instala ARES (.deb staged por build-usb.sh), Ollama y el modelo,
+# y habilita los servicios. Todo offline en el primer arranque.
+set -eu
+
+# Usuario del sistema para Ollama (el modelo va de solo lectura).
+if ! id ollama >/dev/null 2>&1; then
+    useradd --system --home-dir /var/lib/ollama --shell /usr/sbin/nologin ollama
+fi
+mkdir -p /var/lib/ollama
+chown ollama:ollama /var/lib/ollama
+
+# ARES desde el .deb interno (dependencias ya en la lista de paquetes).
+if [ -f /opt/ares/ares.deb ]; then
+    dpkg -i /opt/ares/ares.deb || apt-get install -f -y --no-install-recommends
+    rm -f /opt/ares/ares.deb
+fi
+
+# Broker: el usuario live es ares (uid 1000).
+mkdir -p /etc/ares
+printf 'ARES_BROKER_ALLOW_UID=1000\n' > /etc/ares/broker.env
+
+# Locale principal es_MX (también en_US como respaldo).
+sed -i 's/^# *es_MX.UTF-8/es_MX.UTF-8/; s/^# *en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
+locale-gen es_MX.UTF-8 en_US.UTF-8 || true
+printf 'LANG=es_MX.UTF-8\n' > /etc/default/locale
+
+# Permisos legibles para los usuarios de servicio (el staging puede
+# venir con umask restrictivo): modelo, libs de Ollama y bienvenida.
+chmod -R a+rX /usr/share/ares/ollama-models /usr/local/lib/ollama 2>/dev/null || true
+chmod 0755 /usr/local/bin/ollama /usr/lib/ares/ares-welcome
+chmod 0644 /etc/lightdm/lightdm.conf.d/50-ares.conf \
+    /etc/xdg/autostart/ares-welcome.desktop \
+    /etc/systemd/system/ollama.service \
+    /etc/systemd/system/ares-api.service \
+    /etc/systemd/system/ares-firstboot.service
+
+systemctl enable ollama.service ares-broker.service ares-firstboot.service \
+    ares-api.service NetworkManager.service lightdm.service

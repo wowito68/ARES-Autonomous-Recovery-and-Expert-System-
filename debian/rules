@@ -1,0 +1,19 @@
+#!/usr/bin/make -f
+# El staging lo hace scripts/build-deb.sh --stage para que el árbol
+# instalado sea idéntico con o sin debhelper.
+%:
+	dh $@
+
+override_dh_auto_build:
+	# Nada que compilar: Python puro.
+
+override_dh_auto_install:
+	./scripts/build-deb.sh --stage $(CURDIR)/debian/ares
+
+override_dh_installsystemd:
+	# El broker no se habilita al instalar: lo hace `ares setup`
+	# con confirmación del usuario.
+	dh_installsystemd --no-enable --no-start
+
+override_dh_auto_test:
+	# Los tests corren en CI (pytest); no en el build del paquete.

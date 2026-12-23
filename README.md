@@ -20,7 +20,14 @@ ollama pull qwen3:8b
 ares-agent chat "No tengo internet"                      # uso real
 ```
 
-Guía completa: [docs/agent-loop-mvp.md](docs/agent-loop-mvp.md).
+**Formato principal: USB booteable lista para usar.** Imagen Debian 13
+con ARES + Ollama + `qwen3:4b` precargados, offline desde el primer
+arranque: [docs/usb-booteable.md](docs/usb-booteable.md)
+(`sudo bash scripts/build-usb.sh`).
+
+¿Linux ya instalado? Paquete `.deb` + `ares setup` guiado según tu
+hardware (`scripts/build-deb.sh`). Guía completa del agente:
+[docs/agent-loop-mvp.md](docs/agent-loop-mvp.md).
 
 ## Estado
 

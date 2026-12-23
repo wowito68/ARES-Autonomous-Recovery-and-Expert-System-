@@ -1,0 +1,18 @@
+[Unit]
+Description=ARES primer arranque: config según hardware, sin red
+After=ollama.service
+Wants=ollama.service
+Before=ares-api.service
+
+[Service]
+Type=oneshot
+# Como root: el home del usuario live puede no existir aún o ser de root;
+# la config se entrega al uid 1000 al terminar.
+Environment=HOME=/home/ares
+ExecStartPre=/bin/mkdir -p /home/ares/.config/ares
+ExecStart=/usr/bin/ares setup --firstboot
+ExecStartPost=/bin/chown -R 1000:1000 /home/ares/.config
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

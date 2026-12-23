@@ -1,0 +1,34 @@
+#!/bin/sh
+# ARES USB: Debian 13 live, listo para usar, offline.
+set -eu
+lb config noauto \
+    --mode debian \
+    --system live \
+    --distribution trixie \
+    --architecture amd64 \
+    --linux-flavours amd64 \
+    --binary-image iso-hybrid \
+    --image-name ares-usb-amd64 \
+    --initramfs live-boot \
+    --initsystem systemd \
+    --chroot-filesystem squashfs \
+    --chroot-squashfs-compression-type zstd \
+    --bootloaders "syslinux grub-efi" \
+    --debian-installer none \
+    --archive-areas "main contrib non-free-firmware" \
+    --firmware-chroot false \
+    --firmware-binary false \
+    --apt-recommends false \
+    --apt-indices false \
+    --security true \
+    --updates true \
+    --checksums sha256 \
+    --memtest none \
+    --interactive false \
+    --source false \
+    --zsync false \
+    --iso-application "ARES USB" \
+    --iso-publisher "ARES Project" \
+    --iso-volume "ARES_USB" \
+    --bootappend-live "boot=live components username=ares hostname=ares locales=es_MX.UTF-8 keyboard-layouts=latam timezone=America/Mexico_City noeject persistence-encryption=none" \
+    "$@"

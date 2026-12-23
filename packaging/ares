@@ -1,0 +1,25 @@
+#!/bin/sh
+# ARES: setup/doctor/chat/demo van al agente; el resto, a la CLI del backend.
+case "$1" in
+  setup|doctor|chat|demo|broker)
+    exec /usr/bin/ares-agent "$@"
+    ;;
+  --help|-h|help|"")
+    cat <<'HELP'
+ARES — agente local que repara y configura tu equipo chateando.
+
+Uso:
+  ares setup              Configura ARES según tu hardware (guiado)
+  ares doctor             Diagnóstico sin cambiar nada
+  ares chat "No tengo internet"
+  ares-agent chat "..."   Lo mismo, directo al agente
+  ares demo               5 casos contra un sistema simulado
+  ares storage|backup|filesystem ...   CLI del backend (diagnósticos)
+HELP
+    ;;
+  *)
+    PYTHONPATH="/usr/lib/ares/python${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH
+    exec python3 -m ares.cli "$@"
+    ;;
+esac

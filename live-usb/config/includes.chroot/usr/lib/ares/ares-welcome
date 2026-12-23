@@ -1,0 +1,23 @@
+#!/bin/sh
+# Bienvenida al arrancar la USB: espera a Ollama y cae en el chat.
+clear
+cat <<'BANNER'
+  ╔══════════════════════════════════════════════════════════╗
+  ║  ARES — tu agente local, listo para usar                 ║
+  ║  Cuéntame qué le pasa a esta computadora y lo reparo.    ║
+  ╚══════════════════════════════════════════════════════════╝
+BANNER
+printf '\nEsperando al modelo local (Ollama + qwen3 precargado)'
+i=0
+while [ $i -lt 60 ]; do
+    if curl -fsS http://127.0.0.1:11434/api/version >/dev/null 2>&1; then
+        break
+    fi
+    printf '.'
+    i=$((i + 1))
+    sleep 2
+done
+printf '\n\n'
+ares doctor || true
+printf '\nUI web local: http://127.0.0.1:8000/api/v1/agent-loop/ui\n\n'
+exec ares-agent chat

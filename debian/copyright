@@ -1,0 +1,12 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: ARES
+Source: https://github.com/wowito68/ARES-Autonomous-Recovery-and-Expert-System-
+
+Files: *
+Copyright: 2025-2026 Guillermo Alvarez
+License: License-pending
+ Aún no se ha elegido una licencia para ARES. Todos los derechos
+ reservados hasta que el autor defina la licencia del proyecto.
+ No redistribuyas este paquete fuera de las condiciones que el
+ autor establezca. Ollama y los modelos Qwen3 no se incluyen en
+ este paquete y se rigen por sus propias licencias.

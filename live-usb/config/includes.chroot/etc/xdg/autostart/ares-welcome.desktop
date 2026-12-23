@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=ARES
+Comment=Chat con el agente local
+Exec=xfce4-terminal --maximize --title=ARES -e /usr/lib/ares/ares-welcome
+X-GNOME-Autostart-enabled=true

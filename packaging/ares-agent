@@ -1,0 +1,5 @@
+#!/bin/sh
+# ARES agent CLI (chat, setup, doctor, demo, broker).
+PYTHONPATH="/usr/lib/ares/python${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH
+exec python3 -m ares.agentloop "$@"
