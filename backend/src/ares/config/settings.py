@@ -64,9 +64,11 @@ class Settings(BaseSettings):
     capability_plugin_allowlist: tuple[str, ...] = ()
     static_dir: Path | None = None
     ai_base_url: str = "http://127.0.0.1:11434"
-    ai_model: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")] = (
-        "qwen2.5:1.5b-instruct-q4_K_M"
+    ai_model: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")] = "qwen3:8b"
+    ai_fallback_model: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")] = (
+        "qwen3:4b"
     )
+    agent_broker_socket: Path = Path("/run/ares/broker.sock")
     ai_connect_timeout_seconds: Annotated[float, Field(gt=0, le=10)] = 1.0
     ai_response_timeout_seconds: Annotated[float, Field(gt=0, le=600)] = 120.0
     ai_max_context_chars: Annotated[int, Field(ge=1_000, le=100_000)] = 16_000
@@ -96,7 +98,12 @@ class Settings(BaseSettings):
             _ENTRY_POINT_NAME.fullmatch(name) is None for name in self.capability_plugin_allowlist
         ):
             raise ValueError("capability_plugin_allowlist contains an invalid entry-point name")
-        for socket_path in (self.backup_broker_socket, self.audit_socket, self.consent_socket):
+        for socket_path in (
+            self.backup_broker_socket,
+            self.audit_socket,
+            self.consent_socket,
+            self.agent_broker_socket,
+        ):
             if not socket_path.is_absolute() or ".." in socket_path.parts:
                 raise ValueError("ARES Unix socket paths must be absolute and canonical")
         return self

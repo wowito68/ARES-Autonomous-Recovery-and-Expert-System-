@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from ares.api.routes.agent import router as agent_router
+from ares.api.routes.agent_loop import router as agent_loop_router
 from ares.api.routes.ai import router as ai_router
 from ares.api.routes.assistant import router as assistant_router
 from ares.api.routes.backups import router as backups_router
@@ -24,6 +25,7 @@ api_router.include_router(health_router, prefix="/health", tags=["health"])
 api_router.include_router(ai_router, prefix="/ai", tags=["ai"])
 api_router.include_router(assistant_router, prefix="/assistant", tags=["assistant"])
 api_router.include_router(agent_router, prefix="/agent", tags=["agent"])
+api_router.include_router(agent_loop_router, prefix="/agent-loop", tags=["agent-loop"])
 api_router.include_router(system_router, prefix="/system", tags=["system"])
 api_router.include_router(capabilities_router, prefix="/capabilities", tags=["capabilities"])
 api_router.include_router(knowledge_router, prefix="/knowledge", tags=["knowledge"])
