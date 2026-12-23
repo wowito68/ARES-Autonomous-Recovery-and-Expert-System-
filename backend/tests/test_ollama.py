@@ -24,7 +24,7 @@ async def test_status_detects_configured_model_and_sorts_inventory() -> None:
             json={
                 "models": [
                     {"name": "z-model"},
-                    {"name": "qwen2.5:1.5b-instruct-q4_K_M"},
+                    {"name": "qwen3:8b"},
                     {"name": 4},
                 ]
             },
@@ -33,7 +33,7 @@ async def test_status_detects_configured_model_and_sorts_inventory() -> None:
     status = await _runtime(handler).status()
 
     assert status.state == "ready"
-    assert status.installed_models == ("qwen2.5:1.5b-instruct-q4_K_M", "z-model")
+    assert status.installed_models == ("qwen3:8b", "z-model")
 
 
 async def test_status_distinguishes_missing_model() -> None:
@@ -73,7 +73,7 @@ async def test_chat_sends_bounded_generation_without_tools() -> None:
         return httpx.Response(
             200,
             json={
-                "model": "qwen2.5:1.5b-instruct-q4_K_M",
+                "model": "qwen3:8b",
                 "message": {"role": "assistant", "content": " Respuesta local. "},
                 "done_reason": "stop",
                 "prompt_eval_count": 10,
@@ -98,7 +98,7 @@ async def test_chat_sends_bounded_generation_without_tools() -> None:
             httpx.Response(
                 200,
                 json={
-                    "model": "qwen2.5:1.5b-instruct-q4_K_M",
+                    "model": "qwen3:8b",
                     "message": {"content": "texto", "tool_calls": [{"function": {}}]},
                 },
             ),
@@ -138,7 +138,7 @@ async def test_optional_generation_metadata_rejects_wrong_types() -> None:
     response = httpx.Response(
         200,
         json={
-            "model": "qwen2.5:1.5b-instruct-q4_K_M",
+            "model": "qwen3:8b",
             "message": {"content": "texto"},
             "done_reason": 8,
             "prompt_eval_count": True,

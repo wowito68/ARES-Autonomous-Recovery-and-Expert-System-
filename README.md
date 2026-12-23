@@ -5,6 +5,23 @@ ARES es una plataforma local y *offline-first* para diagnosticar, mantener y rec
 > [!IMPORTANT]
 > El modelo nunca recibe una terminal ni ejecuta Bash. Solo propone invocaciones tipadas. El servidor valida la política y la autorización, y un ejecutor aislado construye internamente los argumentos permitidos.
 
+
+## Nuevo: agente que decide y actúa (rama `redesign/agent-loop`)
+
+El rediseño pone al modelo local en el centro: chateas («no tengo internet»,
+«instálame VLC», «libera espacio») y ARES observa, decide con herramientas
+tipadas, actúa según el nivel de riesgo y verifica el resultado. Modelo por
+defecto `qwen3:8b` con fallback `qwen3:4b`, sobre Debian/Ubuntu instalado.
+
+```bash
+cd backend && python -m venv .venv && .venv/bin/pip install -e .
+PYTHONPATH=src .venv/bin/python -m ares.agentloop demo   # 5 casos, sistema simulado
+ollama pull qwen3:8b
+ares-agent chat "No tengo internet"                      # uso real
+```
+
+Guía completa: [docs/agent-loop-mvp.md](docs/agent-loop-mvp.md).
+
 ## Estado
 
 El proyecto se construye por incrementos verificables. La iteración actual entrega:
