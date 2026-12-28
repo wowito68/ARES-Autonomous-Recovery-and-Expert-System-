@@ -1,0 +1,408 @@
+#!/usr/bin/python3 -I
+"""ares-windows: encuentra Windows en los discos y ayuda a rescatar archivos.
+
+Pensado para la USB de ARES: arrancas una laptop cuyo Windows ya no
+inicia y sacas tus archivos a otra USB o disco. Todo lo que toca el disco
+de Windows es en SOLO LECTURA; lo único que escribe es la copia al
+destino que tú eliges, y siempre pide confirmación.
+
+    sudo ares-windows detectar
+    sudo ares-windows montar /dev/nvme0n1p3
+    sudo ares-windows bitlocker /dev/nvme0n1p3
+    sudo ares-windows respaldar /mnt/windows/nvme0n1p3/Users/Ana /media/respaldo
+    sudo ares-windows desmontar
+
+Solo usa la biblioteca estándar de Python.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+WINDOWS_ROOT = Path("/mnt/windows")
+LIVE_MEDIUM = "/run/live/medium"
+BITLK_PREFIX = "ares-bl-"
+NOT_USERS = {
+    "public", "default", "default user", "all users", "desktop.ini",
+    "wdagutilityaccount", "defaultapppool",
+}
+LSBLK_COLUMNS = "NAME,PATH,TYPE,FSTYPE,LABEL,SIZE,MOUNTPOINTS,PARTTYPENAME,TRAN,MODEL,RM"
+
+
+@dataclass
+class Part:
+    name: str
+    path: str
+    type: str
+    fstype: str
+    label: str
+    size: int
+    mountpoints: list[str]
+    parttypename: str
+    disk: str
+    disk_model: str = ""
+    removable: bool = False
+
+    @property
+    def kind(self) -> str:
+        fs = self.fstype.lower()
+        ptype = self.parttypename.lower()
+        if fs == "bitlocker":
+            return "bitlocker"
+        if fs == "ntfs":
+            return "ntfs"
+        if "efi system" in ptype or (fs == "vfat" and "efi" in self.label.lower()):
+            return "efi"
+        if "recovery" in ptype:
+            return "recuperacion"
+        if "microsoft reserved" in ptype:
+            return "reservada"
+        return "otra"
+
+    @property
+    def is_live_usb(self) -> bool:
+        return any(m == LIVE_MEDIUM or m.startswith(LIVE_MEDIUM + "/") for m in self.mountpoints)
+
+
+@dataclass
+class WindowsInfo:
+    is_windows: bool = False
+    users: list[str] = field(default_factory=list)
+    hibernation: bool = False
+    total_gb: float = 0.0
+    free_gb: float = 0.0
+
+
+def _mountpoints(dev: dict) -> list[str]:
+    raw = dev.get("mountpoints")
+    if raw is None:
+        raw = [dev.get("mountpoint")]
+    return [m for m in raw if m]
+
+
+def parse_lsblk(text: str) -> list[Part]:
+    """Convierte ``lsblk -J -b`` en particiones con su disco padre."""
+    data = json.loads(text)
+    parts: list[Part] = []
+
+    def walk(dev: dict, disk: dict | None) -> None:
+        dtype = str(dev.get("type") or "")
+        if dtype == "disk":
+            disk = dev
+        if dtype in {"part", "crypt"} or (dtype == "disk" and dev.get("fstype")):
+            parts.append(Part(
+                name=str(dev.get("name") or ""),
+                path=str(dev.get("path") or f"/dev/{dev.get('name')}"),
+                type=dtype,
+                fstype=str(dev.get("fstype") or ""),
+                label=str(dev.get("label") or ""),
+                size=int(dev.get("size") or 0),
+                mountpoints=_mountpoints(dev),
+                parttypename=str(dev.get("parttypename") or ""),
+                disk=str((disk or dev).get("path") or ""),
+                disk_model=str((disk or dev).get("model") or "").strip(),
+                removable=bool((disk or dev).get("rm")),
+            ))
+        for child in dev.get("children") or []:
+            walk(child, disk)
+
+    for dev in data.get("blockdevices") or []:
+        walk(dev, None)
+    return parts
+
+
+def inspect_windows(root: Path) -> WindowsInfo:
+    """Mira una partición ya montada (solo lectura) y dice si es Windows."""
+    info = WindowsInfo()
+    info.is_windows = (root / "Windows" / "System32").is_dir()
+    info.hibernation = (root / "hiberfil.sys").exists()
+    users_dir = root / "Users"
+    if users_dir.is_dir():
+        info.users = sorted(
+            p.name for p in users_dir.iterdir()
+            if p.is_dir() and p.name.lower() not in NOT_USERS
+        )
+    try:
+        st = os.statvfs(root)
+        info.total_gb = st.f_blocks * st.f_frsize / 1e9
+        info.free_gb = st.f_bavail * st.f_frsize / 1e9
+    except OSError:
+        pass
+    return info
+
+
+def check_backup(src: Path, dst: Path, windows_root: Path = WINDOWS_ROOT) -> str | None:
+    """Devuelve un error en español, o None si la copia es segura."""
+    src = src.resolve()
+    dst = dst.resolve()
+    wroot = windows_root.resolve()
+    if not src.exists():
+        return f"No existe el origen {src}. Monta Windows primero con «ares-windows montar»."
+    if wroot not in src.parents and src != wroot:
+        return f"El origen debe estar dentro de {wroot} (Windows montado en solo lectura)."
+    if dst == wroot or wroot in dst.parents:
+        return "El destino no puede estar en el disco de Windows: se monta solo lectura."
+    if dst == src or src in dst.parents:
+        return "El destino no puede estar dentro del origen."
+    if not dst.is_dir():
+        return (f"El destino {dst} no existe o no es una carpeta. "
+                "Conecta tu USB o disco y usa su carpeta en /media.")
+    return None
+
+
+def tree_size(path: Path) -> int:
+    total = 0
+    for base, _dirs, files in os.walk(path, onerror=lambda _e: None):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(base, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def on_ram(path: Path) -> bool:
+    """True si la carpeta vive en el overlay en RAM de la sesión live."""
+    try:
+        out = subprocess.run(
+            ["findmnt", "-n", "-o", "FSTYPE", "--target", str(path)],
+            capture_output=True, text=True, check=False,
+        ).stdout.strip()
+    except OSError:
+        return False
+    return out in {"overlay", "tmpfs"}
+
+
+# --- Acciones del sistema -------------------------------------------------
+
+def need_root() -> None:
+    if os.geteuid() != 0:
+        sys.exit("Necesito permisos de administrador: corre «sudo ares-windows …».")
+
+
+def run(argv: list[str], **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(argv, check=False, **kw)
+
+
+def lsblk_parts() -> list[Part]:
+    out = run(["lsblk", "-J", "-b", "-o", LSBLK_COLUMNS], capture_output=True, text=True)
+    if out.returncode != 0:
+        sys.exit("No pude leer los discos con lsblk.")
+    return parse_lsblk(out.stdout)
+
+
+def mount_ro(dev: str, target: Path) -> bool:
+    target.mkdir(parents=True, exist_ok=True)
+    for fstype in ("ntfs3", "ntfs-3g"):
+        if run(["mount", "-t", fstype, "-o", "ro", dev, str(target)],
+               capture_output=True).returncode == 0:
+            return True
+    return False
+
+
+def smart_health(disk: str) -> str:
+    if not shutil.which("smartctl"):
+        return "sin smartctl"
+    out = run(["smartctl", "-H", "-j", disk], capture_output=True, text=True)
+    try:
+        passed = json.loads(out.stdout).get("smart_status", {}).get("passed")
+    except ValueError:
+        passed = None
+    if passed is True:
+        return "salud OK"
+    if passed is False:
+        return "⚠ SMART reporta FALLA: respalda ya y no uses este disco"
+    return "salud desconocida"
+
+
+def fmt_gb(size: int) -> str:
+    return f"{size / 1e9:.0f} GB"
+
+
+def cmd_detectar(_args: argparse.Namespace) -> int:
+    parts = lsblk_parts()
+    root = os.geteuid() == 0
+    if not root:
+        print("(Sin sudo solo listo particiones; con «sudo» también miro adentro.)\n")
+    disks_seen: set[str] = set()
+    found = 0
+    for p in parts:
+        if p.is_live_usb or p.kind == "otra":
+            continue
+        if p.disk not in disks_seen:
+            disks_seen.add(p.disk)
+            health = smart_health(p.disk) if root else ""
+            extra = " · USB/removible" if p.removable else ""
+            print(f"Disco {p.disk} {p.disk_model}{extra}" + (f" · {health}" if health else ""))
+        line = f"  {p.path}  {fmt_gb(p.size)}  "
+        if p.kind == "bitlocker":
+            found += 1
+            print(line + "BitLocker (cifrada)")
+            print("     Necesitas la clave de recuperación de 48 dígitos. Búscala desde otro")
+            print("     equipo en aka.ms/myrecoverykey con tu cuenta Microsoft y luego:")
+            print(f"     sudo ares-windows bitlocker {p.path}")
+        elif p.kind == "ntfs":
+            info: WindowsInfo | None = None
+            if root:
+                if p.mountpoints:
+                    info = inspect_windows(Path(p.mountpoints[0]))
+                else:
+                    with tempfile.TemporaryDirectory(prefix="ares-win-") as tmp:
+                        if mount_ro(p.path, Path(tmp)):
+                            try:
+                                info = inspect_windows(Path(tmp))
+                            finally:
+                                run(["umount", tmp])
+            if info and info.is_windows:
+                found += 1
+                print(line + "NTFS · Windows instalado")
+                print(f"     Usuarios: {', '.join(info.users) or '(ninguno visible)'}")
+                print(f"     Espacio libre: {info.free_gb:.0f} de {info.total_gb:.0f} GB")
+                if info.hibernation:
+                    print("     Windows tiene hibernación o «Inicio rápido»: aquí solo se lee,")
+                    print("     no se escribe, para no dañar la sesión guardada.")
+                print(f"     Para sacar archivos: sudo ares-windows montar {p.path}")
+            else:
+                label = f" «{p.label}»" if p.label else ""
+                print(line + f"NTFS{label}" + (" · datos" if info else ""))
+        else:
+            names = {"efi": "arranque UEFI", "recuperacion": "recuperación de Windows",
+                     "reservada": "reservada de Microsoft"}
+            print(line + names.get(p.kind, p.kind))
+    if not found:
+        print("\nNo encontré Windows ni particiones BitLocker en los discos.")
+    return 0
+
+
+def cmd_montar(args: argparse.Namespace) -> int:
+    need_root()
+    dev = args.dispositivo
+    target = WINDOWS_ROOT / Path(dev).name
+    if os.path.ismount(target):
+        print(f"Ya estaba montado en {target}")
+        return 0
+    if not mount_ro(dev, target):
+        print(f"No pude montar {dev} en solo lectura. "
+              f"Si es BitLocker usa «ares-windows bitlocker {dev}».")
+        return 1
+    info = inspect_windows(target)
+    print(f"Montado en SOLO LECTURA: {target}")
+    if info.users:
+        print("Tus carpetas están en:")
+        for user in info.users:
+            print(f"  {target}/Users/{user}  (Escritorio, Documentos, Descargas, Imágenes…)")
+        first = f"{target}/Users/{info.users[0]}"
+        print(f"\nPara copiarlas: sudo ares-windows respaldar {first} /media/…")
+    return 0
+
+
+def cmd_bitlocker(args: argparse.Namespace) -> int:
+    need_root()
+    if not shutil.which("cryptsetup"):
+        print("Falta cryptsetup en esta imagen.")
+        return 1
+    dev = args.dispositivo
+    name = BITLK_PREFIX + Path(dev).name
+    mapper = Path("/dev/mapper") / name
+    if not mapper.exists():
+        print("Escribe la contraseña de BitLocker o la clave de recuperación (con guiones).")
+        rc = run(["cryptsetup", "open", "--type", "bitlk", "--readonly", dev, name]).returncode
+        if rc != 0:
+            print("No se abrió: revisa la clave. Nada se modificó en el disco.")
+            return 1
+    target = WINDOWS_ROOT / Path(dev).name
+    if not os.path.ismount(target) and not mount_ro(str(mapper), target):
+        print("BitLocker abierto, pero no pude montar el NTFS de adentro.")
+        return 1
+    print(f"Montado en SOLO LECTURA: {target}")
+    return 0
+
+
+def cmd_respaldar(args: argparse.Namespace) -> int:
+    need_root()
+    src, dst = Path(args.origen), Path(args.destino)
+    error = check_backup(src, dst)
+    if error:
+        print(error)
+        return 1
+    print("Calculando tamaño…")
+    size = tree_size(src)
+    free = shutil.disk_usage(dst).free
+    print(f"Origen:  {src}  ({size / 1e9:.1f} GB)")
+    print(f"Destino: {dst}  ({free / 1e9:.1f} GB libres)")
+    if on_ram(dst):
+        print("⚠ Ese destino está en la RAM de la sesión live: se borra al apagar.")
+        print("  Conecta otra USB o disco y elige su carpeta en /media.")
+        if not args.si:
+            return 1
+    if size > free:
+        print("No cabe en el destino. Elige una carpeta más pequeña o un disco más grande.")
+        return 1
+    if not args.si:
+        answer = input("¿Copio ahora? Windows no se modifica. [s/N] ").strip().lower()
+        if answer not in {"s", "si", "sí", "y", "yes"}:
+            print("Cancelado. No se copió nada.")
+            return 0
+    target = dst / src.name
+    if shutil.which("rsync"):
+        # -rt: sin permisos/dueños (el destino suele ser exFAT/FAT/NTFS).
+        rc = run(["rsync", "-rt", "--info=progress2", "--modify-window=2",
+                  f"{src}/", f"{target}/"]).returncode
+    else:
+        shutil.copytree(src, target, dirs_exist_ok=True)
+        rc = 0
+    run(["sync"])
+    print("Listo: copia terminada." if rc == 0 else
+          "La copia terminó con errores (archivos dañados o sin permiso). Revisa arriba.")
+    return 0 if rc == 0 else 1
+
+
+def cmd_desmontar(_args: argparse.Namespace) -> int:
+    need_root()
+    if WINDOWS_ROOT.is_dir():
+        for target in sorted(WINDOWS_ROOT.iterdir()):
+            if os.path.ismount(target):
+                run(["umount", str(target)])
+                print(f"Desmontado {target}")
+    for mapper in sorted(Path("/dev/mapper").glob(BITLK_PREFIX + "*")):
+        run(["cryptsetup", "close", mapper.name])
+        print(f"BitLocker cerrado: {mapper.name}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="ares-windows",
+        description="Rescate de Windows desde la USB de ARES (solo lectura).",
+    )
+    sub = parser.add_subparsers(dest="cmd")
+    sub.add_parser("detectar", help="Encuentra Windows, BitLocker y la salud del disco")
+    p = sub.add_parser("montar", help="Monta una partición de Windows en solo lectura")
+    p.add_argument("dispositivo")
+    p = sub.add_parser("bitlocker", help="Abre BitLocker (pide la clave) y monta en solo lectura")
+    p.add_argument("dispositivo")
+    p = sub.add_parser("respaldar", help="Copia una carpeta de Windows a otra USB o disco")
+    p.add_argument("origen")
+    p.add_argument("destino")
+    p.add_argument("--si", action="store_true", help="No preguntar (scripts)")
+    sub.add_parser("desmontar", help="Desmonta todo y cierra BitLocker")
+    args = parser.parse_args(argv)
+    handlers = {
+        "detectar": cmd_detectar, "montar": cmd_montar, "bitlocker": cmd_bitlocker,
+        "respaldar": cmd_respaldar, "desmontar": cmd_desmontar,
+    }
+    if not args.cmd:
+        args.cmd = "detectar"
+    return handlers[args.cmd](args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

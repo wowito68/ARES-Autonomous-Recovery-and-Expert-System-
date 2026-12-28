@@ -9,6 +9,15 @@ Group=ollama
 Environment=HOME=/var/lib/ollama
 Environment=OLLAMA_MODELS=/usr/share/ares/ollama-models
 Environment=OLLAMA_HOST=127.0.0.1:11434
+# El modelo vive en la imagen (solo lectura, dueño root): sin poda de blobs.
+Environment=OLLAMA_NOPRUNE=1
+# Menos RAM en laptops de 8 GB: un modelo y una petición a la vez,
+# caché KV cuantizada (necesita flash attention) y 30 min en memoria.
+Environment=OLLAMA_MAX_LOADED_MODELS=1
+Environment=OLLAMA_NUM_PARALLEL=1
+Environment=OLLAMA_FLASH_ATTENTION=1
+Environment=OLLAMA_KV_CACHE_TYPE=q8_0
+Environment=OLLAMA_KEEP_ALIVE=30m
 ExecStart=/usr/local/bin/ollama serve
 Restart=on-failure
 RestartSec=3

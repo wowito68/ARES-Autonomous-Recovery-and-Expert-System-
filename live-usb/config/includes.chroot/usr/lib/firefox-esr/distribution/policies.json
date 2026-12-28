@@ -1,0 +1,16 @@
+{
+  "policies": {
+    "Homepage": {
+      "URL": "http://127.0.0.1:8000/api/v1/agent-loop/ui",
+      "Locked": false,
+      "StartPage": "homepage"
+    },
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "DontCheckDefaultBrowser": true,
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "RequestedLocales": ["es-MX", "es-ES", "en-US"]
+  }
+}

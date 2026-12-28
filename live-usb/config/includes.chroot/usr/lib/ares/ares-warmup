@@ -1,0 +1,19 @@
+#!/bin/sh
+# Precarga el modelo de ARES en RAM mientras sube el escritorio, para que
+# la primera respuesta del chat no espere la carga desde la USB (lenta).
+# Lee el modelo de la config del usuario live (la escribe ares-firstboot).
+set -u
+cfg=/home/ares/.config/ares/config.env
+model=qwen3:4b
+if [ -r "$cfg" ]; then
+    m=$(sed -n 's/^ARES_AI_MODEL=//p' "$cfg" | tail -n 1 | tr -d '"'"'"' ')
+    [ -n "$m" ] && model=$m
+fi
+case "$model" in
+    *[!A-Za-z0-9._:/-]*) echo "ares-warmup: nombre de modelo inválido" >&2; exit 0 ;;
+esac
+/usr/lib/ares/ares-wait-ollama 120 || exit 0
+# Prompt vacío = solo cargar el modelo (API de Ollama).
+curl -fsS --max-time 300 http://127.0.0.1:11434/api/generate \
+    -d "{\"model\":\"$model\",\"prompt\":\"\",\"keep_alive\":\"30m\"}" >/dev/null 2>&1 || true
+exit 0

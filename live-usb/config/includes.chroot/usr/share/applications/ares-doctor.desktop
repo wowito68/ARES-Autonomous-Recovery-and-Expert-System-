@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=ARES: diagnóstico
+Comment=Revisa RAM, Ollama, modelo y servicios sin cambiar nada
+Exec=xfce4-terminal --hold --title="ARES doctor" -e "ares doctor"
+Icon=dialog-information
+Categories=System;

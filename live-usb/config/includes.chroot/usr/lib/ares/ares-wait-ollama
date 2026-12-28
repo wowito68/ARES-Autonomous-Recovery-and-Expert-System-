@@ -1,0 +1,15 @@
+#!/bin/sh
+# Espera a que la API local de Ollama responda. Uso: ares-wait-ollama [segundos]
+# Sale 0 al responder; 1 si se agota el tiempo (no bloquea el arranque).
+limit=${1:-90}
+url=${ARES_AI_BASE_URL:-http://127.0.0.1:11434}
+i=0
+while [ "$i" -lt "$limit" ]; do
+    if curl -fsS --max-time 2 "$url/api/version" >/dev/null 2>&1; then
+        exit 0
+    fi
+    i=$((i + 1))
+    sleep 1
+done
+echo "ares-wait-ollama: Ollama no respondió en ${limit}s" >&2
+exit 1

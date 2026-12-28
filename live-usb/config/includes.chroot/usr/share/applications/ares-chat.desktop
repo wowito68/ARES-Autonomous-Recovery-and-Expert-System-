@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=ARES: chat
+Comment=Cuéntale al agente qué le pasa a la computadora
+Exec=xfce4-terminal --maximize --title=ARES -e /usr/lib/ares/ares-welcome
+Icon=utilities-terminal
+Categories=System;

@@ -66,3 +66,13 @@ dmidecode
 acpi
 upower
 bluez
+# Firefox en español (la UI de ARES abre como página de inicio)
+firefox-esr-l10n-es-mx
+# Rescate de Windows: BitLocker (cryptsetup bitlk), recuperación de
+# archivos y particiones (testdisk/photorec), discos dañados (ddrescue),
+# arranque UEFI (efibootmgr) y detección de otros sistemas (os-prober)
+cryptsetup-bin
+testdisk
+gddrescue
+efibootmgr
+os-prober

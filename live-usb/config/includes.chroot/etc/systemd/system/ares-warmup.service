@@ -1,0 +1,15 @@
+[Unit]
+Description=ARES: precarga el modelo local en memoria
+After=ollama.service ares-firstboot.service
+Wants=ollama.service
+
+[Service]
+# exec, no oneshot: que no retrase multi-user.target ni el escritorio.
+Type=exec
+ExecStart=/usr/lib/ares/ares-warmup
+# Baja prioridad: no compite con el arranque del escritorio.
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

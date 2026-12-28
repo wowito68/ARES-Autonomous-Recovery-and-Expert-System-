@@ -1,6 +1,28 @@
 #!/bin/sh
 # ARES USB: Debian 13 live, listo para usar, offline.
+#
+# Lo personalizable llega por entorno desde scripts/build-usb.sh, que lee
+# live-usb/personalizar.conf (ver ese archivo). Sin variables, quedan los
+# valores de siempre: es_MX, teclado latam, America/Mexico_City.
 set -eu
+
+ARES_HOSTNAME=${ARES_HOSTNAME:-ares}
+ARES_LOCALE=${ARES_LOCALE:-es_MX.UTF-8}
+ARES_KEYBOARD=${ARES_KEYBOARD:-latam}
+ARES_TIMEZONE=${ARES_TIMEZONE:-America/Mexico_City}
+
+append="boot=live components username=ares hostname=$ARES_HOSTNAME"
+append="$append locales=$ARES_LOCALE keyboard-layouts=$ARES_KEYBOARD"
+append="$append timezone=$ARES_TIMEZONE noeject"
+if [ "${ARES_PERSISTENCE:-no}" = "si" ]; then
+    # live-boot busca una partición con etiqueta «persistence»; si no la
+    # hay, arranca normal (efímero).
+    append="$append persistence persistence-encryption=none"
+fi
+if [ "${ARES_QUIET:-si}" = "si" ]; then
+    append="$append quiet"
+fi
+
 lb config noauto \
     --mode debian \
     --system live \
@@ -14,6 +36,7 @@ lb config noauto \
     --chroot-filesystem squashfs \
     --chroot-squashfs-compression-type zstd \
     --bootloaders "syslinux grub-efi" \
+    --uefi-secure-boot enable \
     --debian-installer none \
     --archive-areas "main contrib non-free-firmware" \
     --firmware-chroot false \
@@ -30,5 +53,5 @@ lb config noauto \
     --iso-application "ARES USB" \
     --iso-publisher "ARES Project" \
     --iso-volume "ARES_USB" \
-    --bootappend-live "boot=live components username=ares hostname=ares locales=es_MX.UTF-8 keyboard-layouts=latam timezone=America/Mexico_City noeject persistence-encryption=none" \
+    --bootappend-live "$append" \
     "$@"
