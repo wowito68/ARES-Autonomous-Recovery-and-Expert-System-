@@ -28,12 +28,19 @@ printf 'LANG=es_MX.UTF-8\n' > /etc/default/locale
 # Permisos legibles para los usuarios de servicio (el staging puede
 # venir con umask restrictivo): modelo, libs de Ollama y bienvenida.
 chmod -R a+rX /usr/share/ares/ollama-models /usr/local/lib/ollama 2>/dev/null || true
-chmod 0755 /usr/local/bin/ollama /usr/lib/ares/ares-welcome
+chmod 0755 /usr/local/bin/ollama /usr/lib/ares/ares-welcome \
+    /usr/lib/ares/ares-wait-ollama /usr/lib/ares/ares-warmup /usr/lib/ares/ares-windows \
+    /usr/lib/ares/ares-smoketest
+ln -sf /usr/lib/ares/ares-windows /usr/local/bin/ares-windows
 chmod 0644 /etc/lightdm/lightdm.conf.d/50-ares.conf \
     /etc/xdg/autostart/ares-welcome.desktop \
     /etc/systemd/system/ollama.service \
     /etc/systemd/system/ares-api.service \
-    /etc/systemd/system/ares-firstboot.service
+    /etc/systemd/system/ares-firstboot.service \
+    /etc/systemd/system/ares-warmup.service \
+    /etc/systemd/system/ares-smoketest.service \
+    /usr/lib/firefox-esr/distribution/policies.json \
+    /usr/share/applications/ares-*.desktop
 
 systemctl enable ollama.service ares-broker.service ares-firstboot.service \
-    ares-api.service NetworkManager.service lightdm.service
+    ares-api.service ares-warmup.service ares-smoketest.service NetworkManager.service lightdm.service

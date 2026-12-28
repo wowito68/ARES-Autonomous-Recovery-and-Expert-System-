@@ -1,0 +1,33 @@
+#!/bin/sh
+# Adelgaza la imagen: documentación, manuales y traducciones que no se
+# usan en una USB live en español. Conserva los avisos de copyright
+# (licencias) y la documentación de ARES, y precompila ARES. Ahorra del orden de 100-200 MB
+# sin comprimir; el modelo no cambia.
+set -eu
+
+# Documentación: deja copyright y la de ARES.
+for dir in /usr/share/doc/*/; do
+    [ -d "$dir" ] || continue
+    case "$dir" in */ares/) continue ;; esac
+    find "$dir" -depth -mindepth 1 ! -name copyright -delete 2>/dev/null || true
+done
+rm -rf /usr/share/man/* /usr/share/info/* /usr/share/lintian/* /usr/share/linda/* 2>/dev/null || true
+
+# Traducciones: solo español y el inglés de respaldo.
+if [ -d /usr/share/locale ]; then
+    for d in /usr/share/locale/*/; do
+        name=$(basename "$d")
+        case "$name" in
+            es|es_*|en|en_*|locale.alias) ;;
+            *) rm -rf "$d" ;;
+        esac
+    done
+fi
+
+# Cachés de apt generadas durante el build.
+apt-get clean
+rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin 2>/dev/null || true
+
+# Bytecode de ARES precompilado: la CLI y la API arrancan más rápido
+# desde la USB (el .deb no trae __pycache__ y el overlay es en RAM).
+python3 -m compileall -q -j 0 /usr/lib/ares/python >/dev/null 2>&1 || true
