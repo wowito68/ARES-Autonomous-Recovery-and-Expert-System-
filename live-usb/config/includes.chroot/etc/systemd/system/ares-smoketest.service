@@ -1,0 +1,17 @@
+[Unit]
+Description=ARES: prueba de humo (solo con ares.smoketest en el arranque)
+ConditionKernelCommandLine=|ares.smoketest
+ConditionKernelCommandLine=|ares.smoketest=poweroff
+After=ollama.service ares-broker.service ares-firstboot.service ares-api.service
+Wants=ollama.service ares-api.service
+
+[Service]
+Type=oneshot
+Environment=HOME=/home/ares
+ExecStart=/usr/lib/ares/ares-smoketest
+TimeoutStartSec=1500
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

@@ -10,9 +10,14 @@ Type=oneshot
 # la config se entrega al uid 1000 al terminar.
 Environment=HOME=/home/ares
 ExecStartPre=/bin/mkdir -p /home/ares/.config/ares
+# ollama.service es Type=simple: After= no espera a que la API escuche.
+# Sin esta espera, `setup --firstboot` puede no ver el modelo precargado
+# y configurar uno que no viene en la USB (p. ej. qwen3:8b con 16 GB).
+ExecStartPre=-/usr/lib/ares/ares-wait-ollama 60
 ExecStart=/usr/bin/ares setup --firstboot
 ExecStartPost=/bin/chown -R 1000:1000 /home/ares/.config
 RemainAfterExit=yes
+TimeoutStartSec=150
 
 [Install]
 WantedBy=multi-user.target
