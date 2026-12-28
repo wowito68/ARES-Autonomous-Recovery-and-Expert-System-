@@ -1,7 +1,10 @@
 #!/bin/sh
 # Construye la imagen USB booteable de ARES (Debian 13 live, offline).
 #
-#   sudo scripts/build-usb.sh [--out DIR] [--model qwen3:4b]
+#   sudo scripts/build-usb.sh [--out DIR] [--model qwen3:4b] [--config FILE]
+#
+# La personalización (idioma, teclado, zona horaria, persistencia,
+# paquetes extra) va en live-usb/personalizar.conf o en --config FILE.
 #
 # Requiere (Debian/Ubuntu): live-build, debootstrap, squashfs-tools,
 # xorriso, grub-pc-bin, grub-efi-amd64-bin, isolinux, syslinux-common,
@@ -16,14 +19,47 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 OUT="$ROOT/dist"
-MODEL="qwen3:4b"
+MODEL=""
+CONFIG="$ROOT/live-usb/personalizar.conf"
 while [ $# -gt 0 ]; do
     case "$1" in
         --out) OUT=$2; shift 2 ;;
         --model) MODEL=$2; shift 2 ;;
-        *) echo "Uso: $0 [--out DIR] [--model qwen3:4b]" >&2; exit 2 ;;
+        --config) CONFIG=$2; shift 2 ;;
+        *) echo "Uso: $0 [--out DIR] [--model qwen3:4b] [--config FILE]" >&2; exit 2 ;;
     esac
 done
+
+# Lee CLAVE=valor sin ejecutar el archivo y valida cada valor.
+conf_get() {
+    [ -f "$CONFIG" ] || return 0
+    sed -n "s/^[[:space:]]*$1=//p" "$CONFIG" | tail -n 1 | sed 's/[[:space:]]*$//'
+}
+conf_check() {  # nombre valor patrón-de-caracteres-prohibidos
+    case "$2" in
+        *[$3]*) echo "personalizar: valor inválido para $1: '$2'" >&2; exit 2 ;;
+    esac
+}
+if [ -f "$CONFIG" ]; then
+    echo "Personalización: $CONFIG"
+fi
+for key in ARES_HOSTNAME ARES_LOCALE ARES_KEYBOARD ARES_TIMEZONE \
+    ARES_PERSISTENCE ARES_QUIET; do
+    val=$(conf_get "$key")
+    if [ -n "$val" ]; then
+        conf_check "$key" "$val" '!A-Za-z0-9._@/+-'
+        export "$key=$val"
+    fi
+done
+case "${ARES_PERSISTENCE:-no}" in si|no) ;; *) echo "ARES_PERSISTENCE debe ser si o no" >&2; exit 2 ;; esac
+case "${ARES_QUIET:-si}" in si|no) ;; *) echo "ARES_QUIET debe ser si o no" >&2; exit 2 ;; esac
+if [ -z "$MODEL" ]; then
+    MODEL=$(conf_get ARES_MODEL)
+    MODEL=${MODEL:-qwen3:4b}
+fi
+conf_check ARES_MODEL "$MODEL" '!A-Za-z0-9._:/-'
+EXTRA_PACKAGES=$(conf_get ARES_EXTRA_PACKAGES)
+conf_check ARES_EXTRA_PACKAGES "$EXTRA_PACKAGES" '!A-Za-z0-9.+: -'
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "live-build necesita root: corre con sudo." >&2
@@ -47,7 +83,11 @@ else
     mkdir -p "$WORK" "$OUT"
     cp -R "$ROOT/live-usb/auto" "$ROOT/live-usb/config" "$WORK/"
     chmod +x "$WORK"/auto/* "$WORK"/config/hooks/live/*.hook.chroot \
-        "$WORK/config/includes.chroot/usr/lib/ares/ares-welcome"
+        "$WORK"/config/includes.chroot/usr/lib/ares/*
+fi
+if [ -n "$EXTRA_PACKAGES" ]; then
+    printf '%s\n' $EXTRA_PACKAGES > "$WORK/config/package-lists/extra.list.chroot"
+    echo "Paquetes extra: $EXTRA_PACKAGES"
 fi
 INC="$WORK/config/includes.chroot"
 mkdir -p "$INC/opt/ares" "$INC/usr/local/bin" "$INC/usr/local/lib" \
