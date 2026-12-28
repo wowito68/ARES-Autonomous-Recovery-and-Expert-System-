@@ -23,7 +23,8 @@ ares-agent chat "No tengo internet"                      # uso real
 **Formato principal: USB booteable lista para usar.** Imagen Debian 13
 con ARES + Ollama + `qwen3:4b` precargados, offline desde el primer
 arranque: [docs/usb-booteable.md](docs/usb-booteable.md)
-(`sudo bash scripts/build-usb.sh`).
+(`sudo bash scripts/build-usb.sh`). Desde Windows: [docs/windows.md](docs/windows.md)
+(grabar la USB y rescatar archivos de un Windows que no inicia).
 
 ¿Linux ya instalado? Paquete `.deb` + `ares setup` guiado según tu
 hardware (`scripts/build-deb.sh`). Guía completa del agente:
