@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=ARES: rescatar Windows
+Comment=Encuentra Windows en el disco y respalda tus archivos (solo lectura)
+Exec=xfce4-terminal --hold --title="ARES Windows" -e "sudo /usr/lib/ares/ares-windows detectar"
+Icon=drive-harddisk
+Categories=System;

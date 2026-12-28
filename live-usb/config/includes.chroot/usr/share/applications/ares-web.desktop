@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=ARES: interfaz web
+Comment=La UI local de ARES en Firefox
+Exec=firefox-esr http://127.0.0.1:8000/api/v1/agent-loop/ui
+Icon=firefox-esr
+Categories=System;
