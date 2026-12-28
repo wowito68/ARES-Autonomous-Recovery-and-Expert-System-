@@ -1,0 +1,52 @@
+#!/bin/sh
+# Prueba de humo de la USB: solo corre si el arranque trae «ares.smoketest»
+# (la usa scripts/test-usb-qemu.sh; no hace nada en un arranque normal).
+# Escribe líneas «ARES-SMOKE: …» en la consola serie y termina con
+# «ARES-SMOKE-RESULT: PASS» o «FAIL». Con «ares.smoketest=poweroff» apaga.
+# No cambia nada del sistema: solo lee y le pide al modelo una tool call.
+set -u
+OUT=/dev/ttyS0
+[ -w "$OUT" ] || OUT=/dev/console
+URL=${ARES_AI_BASE_URL:-http://127.0.0.1:11434}
+fail=0
+say() { printf 'ARES-SMOKE: %s\n' "$*" | tee -a "$OUT" >&2; }
+check() {  # nombre comando...
+    name=$1; shift
+    if "$@" >/dev/null 2>&1; then say "$name OK"; else say "$name FAIL"; fail=1; fi
+}
+
+say "inicio $(uname -r) $(awk '/MemTotal/ {printf "%.1fGB", $2/1048576}' /proc/meminfo)"
+check "ollama-api" /usr/lib/ares/ares-wait-ollama 180
+model=$(sed -n 's/^ARES_AI_MODEL=//p' /home/ares/.config/ares/config.env 2>/dev/null | tail -n 1)
+say "modelo-configurado ${model:-ninguno}"
+tags=$(curl -fsS --max-time 10 "$URL/api/tags" 2>/dev/null || true)
+case "$tags" in
+    *"\"${model:-qwen3:4b}\""*) say "modelo-precargado OK" ;;
+    *) say "modelo-precargado FAIL ($tags)"; fail=1 ;;
+esac
+for unit in ollama ares-broker ares-api ares-firstboot; do
+    check "servicio-$unit" systemctl is-active --quiet "$unit"
+done
+i=0
+while [ $i -lt 60 ] && ! curl -fsS --max-time 2 http://127.0.0.1:8000/api/v1/agent-loop/ui >/dev/null 2>&1; do
+    i=$((i + 1)); sleep 1
+done
+check "api-ui" curl -fsS --max-time 5 http://127.0.0.1:8000/api/v1/agent-loop/ui
+check "red-offline" sh -c '! ip route | grep -q "^default"'
+start=$(date +%s)
+if PYTHONPATH=/usr/lib/ares/python timeout 900 python3 -c "
+import sys
+from ares.agentloop.setup import HttpOllamaProbe
+sys.exit(0 if HttpOllamaProbe('$URL', timeout=600).tool_call_test('${model:-qwen3:4b}') else 1)
+" >/dev/null 2>&1; then
+    say "tool-call OK ($(( $(date +%s) - start ))s)"
+else
+    say "tool-call FAIL ($(( $(date +%s) - start ))s)"; fail=1
+fi
+ares doctor 2>&1 | sed 's/^/ARES-SMOKE: doctor | /' | tee -a "$OUT" >&2 || true
+if [ "$fail" -eq 0 ]; then say "fin"; printf 'ARES-SMOKE-RESULT: PASS\n' | tee -a "$OUT"
+else say "fin"; printf 'ARES-SMOKE-RESULT: FAIL\n' | tee -a "$OUT"; fi
+if grep -q 'ares.smoketest=poweroff' /proc/cmdline; then
+    sleep 2; systemctl poweroff
+fi
+exit "$fail"
